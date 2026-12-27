@@ -1,0 +1,76 @@
+# [TachyonWhisper] Выпуск: по тегу v* собирает программу (окно, `tachyon run`, `tachyon serve`) для Windows и Linux
+# и прикладывает архивы с контрольными суммами к релизу на GitHub. Движок (whisper-cli) и модели в архив не входят.
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: windows-latest
+            name: tachyon-windows-x64
+            bin: tachyon.exe
+          - os: ubuntu-22.04
+            name: tachyon-linux-x64
+            bin: tachyon
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Системные библиотеки окна (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev libwayland-dev libgtk-3-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+      - name: Проверки
+        working-directory: app
+        run: cargo test --release
+      - name: Сборка
+        working-directory: app
+        run: cargo build --release
+      - name: Архив
+        run: |
+          mkdir dist
+          cp "app/target/release/${{ matrix.bin }}" dist/
+          cp LICENSE dist/
+          cat > dist/README.txt <<'TXT'
+          TachyonWhisper: окно, `tachyon run`, `tachyon serve`.
+          Движок (whisper-cli) и модели в архив не входят: см. README проекта и scripts/install.
+          TXT
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            7z a "${{ matrix.name }}.zip" ./dist/*
+            ARCHIVE="${{ matrix.name }}.zip"
+          else
+            tar -czf "${{ matrix.name }}.tar.gz" -C dist .
+            ARCHIVE="${{ matrix.name }}.tar.gz"
+          fi
+          sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
+          echo "ARCHIVE=$ARCHIVE" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            ${{ env.ARCHIVE }}
+            ${{ env.ARCHIVE }}.sha256
+
+  publish:
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" out/* --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes
