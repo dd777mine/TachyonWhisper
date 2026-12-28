@@ -201,14 +201,14 @@ tachyon run -l ru detstvo.wav
 
 Порт на встроенную графику Ryzen 7 5700U, проверен только на этом чипе и только на Linux. Код — в `architectures/vega/`. Запись 3,3 часа с паузами расшифрована за 356 с вместе с запуском сервера (около 33× реального времени), час сплошной речи — около 250 с.
 
-Файлов весов для Vega в Releases нет: они делаются из файлов релиза и обычной модели fp16 [`ggml-large-v3-turbo.bin`](https://huggingface.co/ggerganov/whisper.cpp) (1,6 ГБ). Нужны Python и numpy:
+Файлов весов для Vega в Releases нет: они делаются из файлов релиза (те же 4-битные веса, переупакованные под эту видеокарту). Нужны Python и numpy:
 
 ```bash
-python architectures/vega/enc_export.py models/Whisper-Turbo-W4A4-QAT.bin models/ggml-large-v3-turbo.bin models/vega_enc_v2.bin
+python architectures/vega/enc_export.py models/Whisper-Turbo-W4A4-QAT.bin models/Whisper-Turbo-W4P.bin models/vega_enc_v2.bin
 python architectures/vega/dec_export.py models/Whisper-Turbo-WDEC.wd4 models/Whisper-Turbo-W4A4-QAT.bin models/vega_dec.bin
 ```
 
-Сервер `whisper-server-vega` собирается скриптом `architectures/vega/build_server_rocm.sh <корень проекта> <куда положить>` внутри образа `rocm/dev-ubuntu-24.04:6.3.4`; для запуска тоже нужен ROCm. Положите сервер в `bin/` проекта или укажите путь в `TACHYON_SERVER`. Рядом с весами в `models/` должны лежать `ggml-large-v3-turbo.bin` и `ggml-silero-v5.1.2.bin`. Окно и `tachyon run` сами запускают сервер на время файла; записи длиннее 50 минут режутся на куски по тихим местам.
+Сервер `whisper-server-vega` собирается скриптом `architectures/vega/build_server_rocm.sh <корень проекта> <куда положить>` внутри образа `rocm/dev-ubuntu-24.04:6.3.4`; для запуска тоже нужен ROCm. Положите сервер в `bin/` проекта или укажите путь в `TACHYON_SERVER`. Рядом с весами в `models/` должны лежать `Whisper-Turbo-W4P.bin` и `ggml-silero-v5.1.2.bin` из Releases. Окно и `tachyon run` сами запускают сервер на время файла; записи длиннее 50 минут режутся на куски по тихим местам.
 
 ## Лицензия
 

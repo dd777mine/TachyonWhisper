@@ -42,7 +42,7 @@ elif [ -n "$GPU" ]; then
   echo "${Y}Видеокарта: $GPU (compute $CC). Быстрый режим только для RTX 20xx, 30xx и 40xx: соберу движок для процессора.${N}"
 elif [ "$AMD" = 1 ]; then
   echo "${G}Видеокарта AMD -> ускоренный движок Vega 8 (ROCm): окно запускает whisper-server-vega.${N}"
-  echo "${Y}Он собирается отдельно: architectures/vega/build_server_rocm.sh (нужен docker, образ rocm/dev-ubuntu-24.04:6.3.4). Нужны файлы vega_enc_v2.bin и vega_dec.bin в models/ или ~/vega-lab, и ggml-large-v3-turbo.bin.${N}"
+  echo "${Y}Он собирается отдельно: architectures/vega/build_server_rocm.sh (нужен docker, образ rocm/dev-ubuntu-24.04:6.3.4). Нужны файлы vega_enc_v2.bin и vega_dec.bin в models/ или ~/vega-lab, и Whisper-Turbo-W4P.bin из Releases.${N}"
 else
   echo "${Y}Видеокарта не найдена -> движок для процессора.${N}"
 fi

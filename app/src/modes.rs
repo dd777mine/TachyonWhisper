@@ -41,7 +41,8 @@ pub static MODES: &[Mode] = &[
         title: K::ModeVega,
         verified: true,
         matches: |g| g.is_some_and(|g| g.cc == "amd"),
-        model_files: &["ggml-large-v3-turbo.bin"],
+        // Из файла модели движок Vega берёт только словарь и фильтры, поэтому годится W4P из релиза.
+        model_files: &["Whisper-Turbo-W4P.bin", "ggml-large-v3-turbo.bin"],
         blobs: false,
         extra: &[],
         server: true,

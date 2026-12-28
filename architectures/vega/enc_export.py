@@ -1,7 +1,7 @@
-# [Wispher-Custom] architectures/vega/enc_export.py — экспорт полного энкодера Vega 8 (формат VEG1)
-# и эталонов из блоба W4A4-QAT + исходного fp16 ggml (conv1, e_pe, ln_post).
-# Использование: python enc_export.py <блоб W4A1> <fp16 ggml> <out_vega_enc.bin> [--ref <mel.bin> <ref_dir>]
-import os, struct, sys
+# [Wispher-Custom] architectures/vega/enc_export.py — экспорт полного энкодера Vega 8 (формат VEG2)
+# и эталонов из блоба W4A4-QAT + модели W4P (conv1, e_pe, ln_post; годится и fp16 ggml).
+# Использование: python enc_export.py <блоб W4A1> <Whisper-Turbo-W4P.bin> <out_vega_enc.bin> [--ref <mel.bin> <ref_dir>]
+import mmap, os, struct, sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -34,40 +34,47 @@ def write_arr(fo, arr):
     fo.write(b)
 
 
-def scan(path):
-    """Тензоры fp16 ggml: (имя, ne, тип, смещение данных, размер данных). Только типы fp32 (0) и fp16 (1)."""
-    res = []
-    with open(path, 'rb') as f:
-        f.read(48)  # магия и гиперпараметры
-        n_mel, n_fft = struct.unpack('<2i', f.read(8)); f.seek(n_mel * n_fft * 4, 1)
-        for _ in range(struct.unpack('<i', f.read(4))[0]):
-            f.seek(struct.unpack('<I', f.read(4))[0], 1)
-        while True:
-            hdr = f.read(12)
-            if len(hdr) < 12:
-                return res
-            n_dims, length, ttype = struct.unpack('<3i', hdr)
-            ne = list(struct.unpack('<%di' % n_dims, f.read(4 * n_dims)))
-            name = f.read(length).decode()
-            if ttype not in (0, 1):
-                raise SystemExit("[Wispher-Custom] нужна модель fp16 (ggml-large-v3-turbo.bin), а не квантованная")
-            nbytes = int(np.prod(ne)) * (4 if ttype == 0 else 2)
-            res.append((name, ne, ttype, f.tell(), nbytes))
-            f.seek(nbytes, 1)
-
-
 def load_ggml_tensors(ggml_path):
-    tens = {n: (ne, tt, off, nb) for n, ne, tt, off, nb in scan(ggml_path) if n.startswith('encoder.')}
+    """Несжатые (fp32/fp16) тензоры энкодера из файла формата ggml по имени.
+
+    Годится и Whisper-Turbo-W4P.bin, и обычная fp16-модель: conv1, позиции и ln_post в обоих одинаковы.
+    Ищем заголовок тензора по имени, чтобы не знать размеры сжатых форматов соседних тензоров.
+    """
     fg = open(ggml_path, 'rb')
+    mm = mmap.mmap(fg.fileno(), 0, access=mmap.ACCESS_READ)
 
     def get(name):
-        ne, tt, off, nb = tens[name]
-        fg.seek(off)
-        raw = fg.read(nb)
-        a = np.frombuffer(raw, dtype=np.float16 if tt == 1 else np.float32).astype(np.float32)
-        return a.reshape(ne[::-1]) if len(ne) > 1 else a
+        key = name.encode()
+        i = mm.find(key)
+        while i >= 0:
+            for n_dims in (1, 2, 3):
+                h = i - 4 * n_dims - 12
+                if h < 0:
+                    continue
+                nd, length, ttype = struct.unpack('<3i', mm[h:h + 12])
+                if nd != n_dims or length != len(key) or ttype not in (0, 1):
+                    continue
+                ne = struct.unpack('<%di' % n_dims, mm[h + 12:i])
+                off, count = i + len(key), int(np.prod(ne))
+                a = np.frombuffer(mm[off:off + count * (4 if ttype == 0 else 2)],
+                                  dtype=np.float16 if ttype == 1 else np.float32).astype(np.float32)
+                return a.reshape(ne[::-1]) if len(ne) > 1 else a
+            i = mm.find(key, i + 1)
+        raise SystemExit("[Wispher-Custom] в %s нет несжатого тензора %s: нужен Whisper-Turbo-W4P.bin" % (ggml_path, name))
 
     return get, fg
+
+
+def pack_fc2_tail(q8, sw8):
+    """INT8-хвост FC2 [N, K8] и его масштабы [N] -> W8, S8 в раскладке ядра gemm_b_res_fc2_i8."""
+    N, K8 = q8.shape
+    NT, KT8 = N // 256, K8 // 32
+    u = (q8.astype(np.int16) + 128).astype(np.uint32).reshape(NT, 128, 2, KT8, 4, 4, 2)
+    t = u.transpose(0, 3, 1, 4, 5, 2, 6)  # [nt, kt8, p, w4, pr, c, h2]
+    w8 = t[..., 0, 0] | (t[..., 0, 1] << 8) | (t[..., 1, 0] << 16) | (t[..., 1, 1] << 24)
+    h = sw8.astype(np.float16).view(np.uint16).astype(np.uint32).reshape(NT, 128, 2)
+    s8 = h[:, :, 0] | (h[:, :, 1] << 16)
+    return np.ascontiguousarray(w8, dtype=np.uint32), np.ascontiguousarray(s8, dtype=np.uint32)
 
 
 def export_model(blob_path, ggml_path, out_path):
@@ -86,7 +93,10 @@ def export_model(blob_path, ggml_path, out_path):
 
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     with open(out_path, 'wb') as fo:
-        fo.write(struct.pack('<4s5I', b'VEG1', hdr['n_layers'], hdr['K'], hdr['N1'], hdr['K'] * 4 + hdr['K8'], 1500))
+        # VEG2: основная часть FC2 (K4) - 4 бита, хвост K8 остаётся INT8. Этот формат и читает движок.
+        D, K8 = hdr['K'], hdr['K8']
+        K4 = 4 * D - K8
+        fo.write(struct.pack('<4s6I', b'VEG2', hdr['n_layers'], D, hdr['N1'], K4, K8, 1500))
         write_arr(fo, w1)
         write_arr(fo, b1)
         # conv2 (W4C1)
@@ -105,10 +115,16 @@ def export_model(blob_path, ggml_path, out_path):
                 d = dequant_node(nm, layers[il][nm], hdr['K'], hdr['K8'])
                 qu, s32, _ = vega_columns(d)
                 W, S = pack_tiles_real(qu, s32)
+                if nm == 'fc2':
+                    # от полной упаковки берём только плитки K4, хвост пишем отдельно как INT8
+                    nt, kt4 = d['bias'].size // 256, K4 // 32
+                    write_arr(fo, W.reshape(nt, -1, 1024)[:, :kt4])
+                    write_arr(fo, S.reshape(nt, -1, 128)[:, :kt4])
+                    W, S = pack_fc2_tail(*d['tail'])
                 write_arr(fo, W)
                 write_arr(fo, S)
                 write_arr(fo, d['bias'].astype(np.float32))
-    print("[Wispher-Custom] экспортирован VEG1: %s (%.1f МБ)" % (out_path, os.path.getsize(out_path) / (1 << 20)))
+    print("[Wispher-Custom] экспортирован VEG2: %s (%.1f МБ)" % (out_path, os.path.getsize(out_path) / (1 << 20)))
 
 
 def export_ref(blob_path, ggml_path, mel_path, ref_dir):

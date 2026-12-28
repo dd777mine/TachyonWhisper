@@ -853,7 +853,13 @@ static bool whisper_check_w4p(const whisper_context & wctx, const void * data) {
         return false;
     }
 #else
-    (void) wctx; (void) data;
+    // На Vega веса из файла модели не грузятся вовсе. Сюда попадаем, только если движок Vega не включился.
+    (void) wctx;
+    if (memcmp(data, "W4P1", 4) == 0) {
+        fprintf(stderr, "[Wispher-Custom] движок Vega не включился (нужны vega_enc_v2.bin и vega_dec.bin рядом с моделью), "
+                          "а на процессоре модель W4P не работает.\n");
+        return false;
+    }
 #endif
     return true;
 }

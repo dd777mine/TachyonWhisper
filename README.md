@@ -201,14 +201,14 @@ The weights are Whisper large-v3-turbo compressed to 4 bits. The encoder was fin
 
 A port to the integrated GPU of the Ryzen 7 5700U, tested only on this chip and only on Linux. The code is in `architectures/vega/`. A 3.3-hour recording with pauses took 356 s including server start (about 33× real time), an hour of continuous speech about 250 s.
 
-The Vega weight files are not in Releases: you make them from the release files and the regular fp16 [`ggml-large-v3-turbo.bin`](https://huggingface.co/ggerganov/whisper.cpp) model (1.6 GB). Python and numpy are required:
+The Vega weight files are not in Releases: you make them from the release files (the same 4-bit weights, repacked for this GPU). Python and numpy are required:
 
 ```bash
-python architectures/vega/enc_export.py models/Whisper-Turbo-W4A4-QAT.bin models/ggml-large-v3-turbo.bin models/vega_enc_v2.bin
+python architectures/vega/enc_export.py models/Whisper-Turbo-W4A4-QAT.bin models/Whisper-Turbo-W4P.bin models/vega_enc_v2.bin
 python architectures/vega/dec_export.py models/Whisper-Turbo-WDEC.wd4 models/Whisper-Turbo-W4A4-QAT.bin models/vega_dec.bin
 ```
 
-The `whisper-server-vega` server is built by `architectures/vega/build_server_rocm.sh <project root> <output path>` inside the `rocm/dev-ubuntu-24.04:6.3.4` image; running it needs ROCm too. Put the server into the project's `bin/` or set `TACHYON_SERVER`. `ggml-large-v3-turbo.bin` and `ggml-silero-v5.1.2.bin` must be in `models/` next to the weights. The window and `tachyon run` start the server themselves for the duration of a file; recordings longer than 50 minutes are split at quiet spots.
+The `whisper-server-vega` server is built by `architectures/vega/build_server_rocm.sh <project root> <output path>` inside the `rocm/dev-ubuntu-24.04:6.3.4` image; running it needs ROCm too. Put the server into the project's `bin/` or set `TACHYON_SERVER`. `Whisper-Turbo-W4P.bin` and `ggml-silero-v5.1.2.bin` from Releases must be in `models/` next to the weights. The window and `tachyon run` start the server themselves for the duration of a file; recordings longer than 50 minutes are split at quiet spots.
 
 ## License
 
