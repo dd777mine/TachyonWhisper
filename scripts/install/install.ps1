@@ -22,12 +22,14 @@ if (Have 'nvidia-smi') {
     $line = (& nvidia-smi --query-gpu=name,compute_cap --format=csv,noheader 2>$null | Select-Object -First 1)
     if ($line) { $p = $line -split ','; $gpuName = $p[0].Trim(); $cc = $p[1].Trim() }
 }
-$turing = ($cc -eq '7.5')
+$turing = ($cc -eq '7.5' -or $cc -like '8.*')   # быстрый режим: Turing (проверен), Ampere и Ada (не проверены)
+$arch = $cc -replace '\.', ''
 Say "=== TachyonWhisper: установка ===" 'Cyan'
 if ($turing) {
-    Say "Видеокарта: $gpuName (Turing) -> быстрый режим, нужна сборка с CUDA" 'Green'
+    Say "Видеокарта: $gpuName (compute $cc) -> быстрый режим, нужна сборка с CUDA" 'Green'
+    if ($cc -ne '7.5') { Say "  На этой видеокарте быстрый режим не проверялся, но должен работать." 'Yellow' }
 } elseif ($gpuName) {
-    Say "Видеокарта: $gpuName (compute $cc). Быстрый режим пока только для Turing (RTX 20xx)." 'Yellow'
+    Say "Видеокарта: $gpuName (compute $cc). Быстрый режим только для RTX 20xx, 30xx и 40xx." 'Yellow'
     Say "  Будет собран движок для процессора: работает везде, медленнее." 'Yellow'
 } else {
     Say "Видеокарта NVIDIA не найдена -> движок для процессора." 'Yellow'
@@ -37,7 +39,10 @@ if ($turing) {
 function VsDevCmd {
     $vw = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     if (-not (Test-Path $vw)) { return $null }
-    $inst = & $vw -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null | Select-Object -First 1
+    $all = @(& $vw -all -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -sort -property installationPath 2>$null)
+    # несколько Visual Studio: берём ту, где CMake и Ninja идут в комплекте, иначе самую новую
+    $inst = $all | Where-Object { Test-Path (Join-Path $_ 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe') } | Select-Object -First 1
+    if (-not $inst) { $inst = $all | Select-Object -First 1 }
     if (-not $inst) { return $null }
     $bat = Join-Path $inst 'VC\Auxiliary\Build\vcvars64.bat'
     if (Test-Path $bat) { return $bat } else { return $null }
@@ -102,7 +107,7 @@ if ($need.Count -gt 0) {
 # --- движок --------------------------------------------------------------------------------
 if (-not $SkipEngine) {
     $dir = if ($turing) { 'build-cuda' } else { 'build-cpu' }
-    $cuda = if ($turing) { '-DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 -DGGML_CUDA_GRAPHS=ON' } else { '-DGGML_CUDA=OFF' }
+    $cuda = if ($turing) { "-DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=$arch -DGGML_CUDA_GRAPHS=ON" } else { '-DGGML_CUDA=OFF' }
     Say "`nСборка движка в $dir\bin (несколько минут)..." 'Cyan'
     $cmd = "call `"$vcvars`" >nul && cmake -S . -B $dir -G Ninja $cuda -DCMAKE_BUILD_TYPE=Release && cmake --build $dir --config Release"
     & cmd /c $cmd

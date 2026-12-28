@@ -31,13 +31,15 @@ fi
 for d in /sys/class/drm/card*/device; do
   [ "$(cat "$d/vendor" 2>/dev/null)" = "0x1002" ] && AMD=1
 done
-TURING=0; [ "$CC" = "7.5" ] && TURING=1
+# быстрый режим: Turing (проверен), Ampere и Ada (не проверены)
+TURING=0; case "$CC" in 7.5|8.*) TURING=1 ;; esac
 
 echo "${C}=== TachyonWhisper: установка ===${N}"
 if [ "$TURING" = 1 ]; then
-  echo "${G}Видеокарта: $GPU (Turing) -> быстрый режим, нужна сборка с CUDA${N}"
+  echo "${G}Видеокарта: $GPU (compute $CC) -> быстрый режим, нужна сборка с CUDA${N}"
+  [ "$CC" = "7.5" ] || echo "${Y}  На этой видеокарте быстрый режим не проверялся, но должен работать.${N}"
 elif [ -n "$GPU" ]; then
-  echo "${Y}Видеокарта: $GPU (compute $CC). Быстрый режим пока только для Turing (RTX 20xx): соберу движок для процессора.${N}"
+  echo "${Y}Видеокарта: $GPU (compute $CC). Быстрый режим только для RTX 20xx, 30xx и 40xx: соберу движок для процессора.${N}"
 elif [ "$AMD" = 1 ]; then
   echo "${G}Видеокарта AMD -> ускоренный движок Vega 8 (ROCm): окно запускает whisper-server-vega.${N}"
   echo "${Y}Он собирается отдельно: architectures/vega/build_server_rocm.sh (нужен docker, образ rocm/dev-ubuntu-24.04:6.3.4). Нужны файлы vega_enc_v2.bin и vega_dec.bin в models/ или ~/vega-lab, и ggml-large-v3-turbo.bin.${N}"
@@ -95,7 +97,7 @@ if [ "$TURING" = 1 ] && ! have nvcc; then echo "${R}Нужен CUDA Toolkit дл
 
 # --- движок -----------------------------------------------------------------------------------
 if [ "$SKIP_ENGINE" = 0 ]; then
-  if [ "$TURING" = 1 ]; then DIR=build-cuda; CUDA="-DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 -DGGML_CUDA_GRAPHS=ON"
+  if [ "$TURING" = 1 ]; then DIR=build-cuda; CUDA="-DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=${CC/./} -DGGML_CUDA_GRAPHS=ON"
   else DIR=build-cpu; CUDA="-DGGML_CUDA=OFF"; fi
   echo; echo "${C}Сборка движка в $DIR/bin (несколько минут)...${N}"
   cmake -S . -B "$DIR" -G Ninja $CUDA -DCMAKE_BUILD_TYPE=Release

@@ -89,6 +89,7 @@ pub enum K {
     PickDialog,
     SaveDialog,
     ModeTuring,
+    ModeRtx,
     ModeCpu,
     ModeVega,
     FmtTxt,
@@ -148,6 +149,11 @@ pub fn t(l: Lang, k: K) -> &'static str {
             "NVIDIA Turing, быстрый режим",
             "NVIDIA Turing, fast mode",
             "NVIDIA Turing, швидкий режим",
+        ],
+        K::ModeRtx => [
+            "NVIDIA RTX 30xx/40xx, быстрый режим",
+            "NVIDIA RTX 30xx/40xx, fast mode",
+            "NVIDIA RTX 30xx/40xx, швидкий режим",
         ],
         K::ModeVega => [
             "AMD Vega, ускоренный движок",

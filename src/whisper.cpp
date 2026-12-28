@@ -848,7 +848,7 @@ static bool whisper_vega_try_init_context(whisper_context & wctx, const char * p
 static bool whisper_check_w4p(const whisper_context & wctx, const void * data) {
 #ifndef WHISPER_VEGA_HIP
     if (memcmp(data, "W4P1", 4) == 0 && !(wctx.params.use_gpu && whisper_cuda_enc_supported())) {
-        fprintf(stderr, "[Wispher-Custom] модель формата W4P работает только на видеокарте NVIDIA Turing (RTX 20xx). "
+        fprintf(stderr, "[Wispher-Custom] модель формата W4P работает только на видеокарте NVIDIA RTX 20xx, 30xx или 40xx. "
                           "Для процессора и других устройств возьмите обычную модель ggml-large-v3-turbo.\n");
         return false;
     }

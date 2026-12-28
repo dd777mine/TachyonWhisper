@@ -300,7 +300,9 @@ bool whisper_cuda_enc_supported(void) {
     if (cudaGetDevice(&dev) != cudaSuccess) return false;
     cudaDeviceGetAttribute(&cc_major, cudaDevAttrComputeCapabilityMajor, dev);
     cudaDeviceGetAttribute(&cc_minor, cudaDevAttrComputeCapabilityMinor, dev);
-    return (cc_major == 7 && cc_minor == 5); // Turing sm_75
+    // Turing (7.5) проверен; Ampere и Ada (8.x) собираются из тех же ядер, но на железе не проверялись.
+    // Hopper и новее (9.0+) не подходят: там нет int4-инструкций mma.
+    return (cc_major == 7 && cc_minor == 5) || cc_major == 8;
 }
 
 static whisper_cuda_enc_ctx * g_enc_ctx = nullptr;

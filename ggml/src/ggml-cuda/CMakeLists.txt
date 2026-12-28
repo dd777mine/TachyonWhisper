@@ -135,6 +135,8 @@ if (CUDAToolkit_FOUND)
                              ${GGML_HEADERS_CUDA}
                              ${GGML_SOURCES_CUDA}
                             )
+    # [Wispher-Custom] заголовки Whisper подключаются как "whisper/...": GCC без этого их не находит
+    target_include_directories(ggml-cuda PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
     if (GGML_CUDA_GRAPHS)
         add_compile_definitions(GGML_CUDA_USE_GRAPHS)

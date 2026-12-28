@@ -13,18 +13,19 @@ TachyonWhisper is speech recognition with the Whisper large-v3-turbo model on cu
 | Hardware | What you get | Tested on |
 |---|---|---|
 | NVIDIA Turing (RTX 20xx, compute capability 7.5) | fast mode on the GPU | only RTX 2070 Super Mobile 8 GB, Windows 11 |
-| Other NVIDIA (including RTX 30xx and 40xx), or no GPU | CPU and the regular model, much slower | CPU mode on an i7-10750H |
+| RTX 30xx and 40xx (compute capability 8.x) | fast mode on the GPU | **not tested**, should work |
+| Other NVIDIA (GTX 10xx and older, RTX 50xx), or no GPU | CPU and the regular model, much slower | CPU mode on an i7-10750H |
 | AMD Vega 8 (gfx90c) | a separate engine on the GPU, Linux only | Ryzen 7 5700U |
 
 - Other Turing cards should work but have not been tried. Cards with 6 GB and the GTX 16xx series (no tensor cores) are untested too.
-- RTX 30xx and 40xx have tensor cores, but the fast kernels are written and tested for Turing only, so they are disabled on those cards.
-- The fast mode has not been tested on Linux with an NVIDIA card.
+- RTX 30xx and 40xx run the same fast kernels and weight files as Turing. I have no such card, so I have only checked that the kernels compile. If you get garbage instead of text, set `TACHYON_NO_GPU=1` and please open an issue. RTX 40xx needs CUDA Toolkit 11.8 or newer.
+- On Linux with an NVIDIA card the engine builds, but recognition in fast mode has not been tested.
 
 ## Install
 
 There is no prebuilt engine to download: it is built on your machine.
 
-You need a C++ compiler (Visual Studio Build Tools or GCC), CMake, Ninja, [Rust](https://rustup.rs) and, for Turing, the CUDA Toolkit. `ffmpeg` in `PATH` is needed for anything other than 16 kHz mono WAV.
+You need a C++ compiler (Visual Studio Build Tools or GCC), CMake, Ninja, [Rust](https://rustup.rs) and, for an RTX card, the CUDA Toolkit. `ffmpeg` in `PATH` is needed for anything other than 16 kHz mono WAV.
 
 The installer checks the hardware and tools, offers to install what is missing, builds the engine and the window, and offers to download the small files. Its messages are in Russian.
 
@@ -56,7 +57,7 @@ Download them from [Releases](https://github.com/dd777mine/TachyonWhisper/releas
 In an "x64 Native Tools" prompt (Windows) or a regular shell (Linux):
 
 ```bash
-# Turing GPU
+# RTX 20xx / 30xx / 40xx. Set the architecture to your card's compute capability: 75, 86, 89...
 cmake -S . -B build-cuda -G Ninja -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=75 -DGGML_CUDA_GRAPHS=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build-cuda
 
@@ -86,9 +87,11 @@ tachyon run --stdout -f json -q talk.wav        :: result to stdout, no progress
 tachyon info                                    :: what was found: GPU, mode, model
 ```
 
+On Windows, PowerShell and an interactive cmd do not wait for the program to finish. To wait for the result, append `| Out-Host` in PowerShell or use `start /wait` in cmd (batch files wait anyway).
+
 The language is detected automatically by default (`-l auto`). Exit codes: `0` success, `1` transcription error, `2` bad arguments.
 
-Turing only: you can drop a file or folder straight onto `tachyon.cmd` in the project root. The engine can also be called directly:
+Fast mode only: you can drop a file or folder straight onto `tachyon.cmd` in the project root. The engine can also be called directly:
 
 ```bat
 build-cuda\bin\whisper-cli.exe -m models\Whisper-Turbo-W4P.bin -f talk.wav
