@@ -1,129 +1,131 @@
 # ⚡ TachyonWhisper
 
-**Час речи — за 4 секунды** на видеокарте ноутбука (RTX 2070 Super Mobile, турбо-режим питания, модель уже в памяти; условия замера — в разделе «Скорость»).
+**English** | [Русский](README.ru.md)
 
-Движок инференса Whisper large-v3-turbo: форк [whisper.cpp](https://github.com/ggml-org/whisper.cpp) со своими CUDA-ядрами под тензорные ядра Turing, весами 4 бита и пакетным декодированием.
+**An hour of speech in 4 seconds** on a laptop GPU (RTX 2070 Super Mobile, turbo power mode, model already loaded; conditions are in [Speed](#speed)).
 
-*A fast Whisper large-v3-turbo inference engine for NVIDIA Turing (RTX 20xx), forked from whisper.cpp.*
+A fast inference engine for Whisper large-v3-turbo: a fork of [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with its own CUDA kernels for Turing tensor cores, 4-bit weights and batched decoding.
 
-## Что нужно
+## Requirements
 
-- Windows 10/11 (или Linux для режима без окна) и видеокарта **NVIDIA Turing с 8 ГБ** (RTX 2060 Super, 2070, 2080; проверено на 2070 Super Mobile). На другом железе программа сама переключится на процессор и обычную модель
-- для сборки: Visual Studio 2019 Build Tools (C++), CUDA Toolkit, CMake, Ninja и [Rust](https://rustup.rs)
-- `ffmpeg` в PATH — для всего, кроме WAV 16 кГц моно
+- Windows 10/11 or Linux.
+- For the fast mode: an **NVIDIA Turing GPU (RTX 20xx, compute capability 7.5)**. Tested only on an RTX 2070 Super Mobile with 8 GB. Other Turing cards should work but have not been tried; cards with 6 GB and the GTX 16xx series (no tensor cores) are untested.
+- RTX 30xx and 40xx have tensor cores too, but the kernels are written and tested for Turing only. On them, and on any other hardware except Vega 8, the program switches to the CPU and the regular model.
+- To build: Visual Studio 2019 Build Tools (C++), CUDA Toolkit, CMake, Ninja and [Rust](https://rustup.rs).
+- `ffmpeg` in `PATH` for anything other than 16 kHz mono WAV.
 
-## Быстрый старт
+## Quick start
 
-**Установка одной командой** — проверяет железо и программы, предлагает поставить недостающее, собирает движок и окно, докачивает мелкие файлы (с вопросом):
+**One-command install**: it checks the hardware and tools, offers to install what is missing, builds the engine and the window, and downloads the small files (asking first). The installer's messages are in Russian.
 
 ```bat
 :: Windows (PowerShell)
-.\scripts\install\install.ps1          :: добавьте -Check, чтобы только проверить, ничего не меняя
+.\scripts\install\install.ps1          :: add -Check to only check, without changing anything
 ```
 
 ```bash
 # Linux
-./scripts/install/install.sh            # --check — только проверка, --yes — отвечать «да»
+./scripts/install/install.sh            # --check: check only, --yes: answer yes
 ```
 
-Режим выбирается сам:
+The mode is chosen automatically:
 
-| Железо | Режим |
+| Hardware | Mode |
 |---|---|
-| NVIDIA Turing (RTX 20xx), 8 ГБ | быстрый: сборка с CUDA, нужны 4 файла из Releases (ниже) |
-| другая NVIDIA, нет видеокарты | процессор и обычная модель `ggml-large-v3-turbo-q5_0.bin`: работает везде, но заметно медленнее реального времени — на ноутбучном i7-10750H (6 ядер) около 0,6× (час записи — около 1 ч 40 мин), потому что энкодеру нужно около 2,3 TFLOP на каждые 30 секунд звука, а процессор даёт 150–250 GFLOPS. Установка предложит скачать модель (574 МБ). Принудительно этот режим включает переменная `TACHYON_NO_GPU=1` |
-| AMD Vega 8 (Linux, ROCm) | ускоренный движок Vega: окно само запускает `whisper-server-vega` (собирается отдельно, см. «AMD Vega 8») |
+| NVIDIA Turing (RTX 20xx) | fast: CUDA build, needs the 4 files from Releases (below) |
+| other NVIDIA, or no GPU | CPU and the regular `ggml-large-v3-turbo-q5_0.bin` model: works everywhere, but much slower than real time, about 0.6× on a laptop i7-10750H (an hour of audio takes about 1 h 40 min). The installer offers to download the model (574 MB). `TACHYON_NO_GPU=1` forces this mode |
+| AMD Vega 8 (Linux, ROCm) | accelerated Vega engine: the window starts `whisper-server-vega` itself (built separately, see [AMD Vega 8](#amd-vega-8-linux-rocm)) |
 
-Установка по шагам вручную:
+Manual install:
 
-1. Собрать движок: `scripts\build\build_turing_cuda.bat` (Windows, Turing) или `scripts/build/build_linux_cuda.sh`; для процессора — обычный CMake без `-DGGML_CUDA=ON`.
-2. Собрать окно: `cd app && cargo build --release`.
-3. Положить в папку `models\` файлы:
+1. Build the engine: `scripts\build\build_turing_cuda.bat` (Windows, Turing) or `scripts/build/build_linux_cuda.sh`; for the CPU, a regular CMake build without `-DGGML_CUDA=ON`.
+2. Build the window: `cd app && cargo build --release`.
+3. Put these files into `models\`:
 
-   | Файл | Что это |
+   | File | What it is |
    |---|---|
-   | `Whisper-Turbo-W4P.bin` | модель (быстрый режим) |
-   | `Whisper-Turbo-W4A4-QAT.bin` | веса энкодера (быстрый режим) |
-   | `Whisper-Turbo-WDEC.wd4` | веса декодера (быстрый режим) |
-   | `ggml-silero-v5.1.2.bin` | детектор речи (Silero VAD, 2 МБ) |
+   | `Whisper-Turbo-W4P.bin` | model (fast mode) |
+   | `Whisper-Turbo-W4A4-QAT.bin` | encoder weights (fast mode) |
+   | `Whisper-Turbo-WDEC.wd4` | decoder weights (fast mode) |
+   | `ggml-silero-v5.1.2.bin` | voice activity detector (Silero VAD, 2 MB) |
 
-4. Запустить `app\target\release\tachyon.exe` (на Linux `app/target/release/tachyon`) и **перетащить** в окно аудио или видео. `tachyon info` показывает, что найдено и чего не хватает.
+4. Run `app\target\release\tachyon.exe` (`app/target/release/tachyon` on Linux) and **drag and drop** audio or video onto the window. `tachyon info` shows what was found and what is missing.
 
-Окно умеет: очередь из нескольких файлов, 26 языков речи, интерфейс на русском, английском и украинском (по языку системы), форматы **txt, txt с таймкодами, srt, vtt, json**, кнопки «Копировать», «Сохранить как…», «Показать в папке». Настройки запоминаются.
+The window handles a queue of files, 26 speech languages, an interface in English, Russian and Ukrainian (follows the system language), output as **txt, timestamped txt, srt, vtt, json**, and Copy, Save as and Show in folder buttons. Settings are remembered.
 
-## Без окна
-
-```bat
-tachyon run запись.mp3                          :: запись.txt рядом с файлом
-tachyon run -l ru -f srt,vtt,json -o out *.mp4  :: несколько форматов в папку out
-tachyon run --stdout -f json -q запись.wav      :: результат в stdout, без прогресса
-tachyon info                                    :: что найдено: видеокарта, режим, модель
-```
-
-Коды выхода: `0` успех, `1` ошибка расшифровки, `2` неверные аргументы. Подробности — `tachyon --help`.
-
-## Локальный HTTP API
+## Command line
 
 ```bat
-tachyon serve --port 8765 --token СЕКРЕТ
+tachyon run talk.mp3                            :: talk.txt next to the file
+tachyon run -l ru -f srt,vtt,json -o out *.mp4  :: several formats into the out folder
+tachyon run --stdout -f json -q talk.wav        :: result to stdout, no progress
+tachyon info                                    :: what was found: GPU, mode, model
 ```
 
-| Запрос | Ответ |
+Exit codes: `0` success, `1` transcription error, `2` bad arguments. See `tachyon --help`.
+
+## Local HTTP API
+
+```bat
+tachyon serve --port 8765 --token SECRET
+```
+
+| Request | Response |
 |---|---|
-| `GET /health` | `{"status": "ok"}` (без токена) |
-| `GET /info` | версия, режим, видеокарта, занят ли движок |
-| `POST /transcribe?lang=ru&format=json&name=talk.mp3` | тело запроса — байты файла; ответ — результат в выбранном формате (`txt`, `timed`, `srt`, `vtt`, `json`) |
+| `GET /health` | `{"status": "ok"}` (no token) |
+| `GET /info` | version, mode, GPU, whether the engine is busy |
+| `POST /transcribe?lang=en&format=json&name=talk.mp3` | request body is the file bytes; the response is the result in the chosen format (`txt`, `timed`, `srt`, `vtt`, `json`) |
 
 ```bash
-curl -H "Authorization: Bearer СЕКРЕТ" --data-binary @talk.mp3 "http://127.0.0.1:8765/transcribe?format=srt"
+curl -H "Authorization: Bearer SECRET" --data-binary @talk.mp3 "http://127.0.0.1:8765/transcribe?format=srt"
 ```
 
-Слушает только `127.0.0.1`, пока не задан другой `--host`; с открытым адресом без `--token` программа предупреждает. Файл обрабатывается один за раз: пока движок занят, остальные запросы получают `503` с `Retry-After`. Ошибки приходят как `{"error": "..."}` с кодами `400`, `401`, `411`, `413`, `422`.
+It listens on `127.0.0.1` only unless another `--host` is given; with an open address and no `--token` the program warns you. Files are processed one at a time: while the engine is busy, other requests get `503` with `Retry-After`. Errors come as `{"error": "..."}` with codes `400`, `401`, `411`, `413`, `422`.
 
-### Скрипт-«перетаскивалка» и командная строка движка
+### Drag-and-drop script and engine command line
 
 ```bat
-.\tachyon.cmd запись.mp3
-.\tachyon.cmd D:\Записи -Lang ru -Formats txt,srt,vtt
-build-cuda\bin\whisper-cli.exe -m models\Whisper-Turbo-W4P.bin -f запись.wav
+.\tachyon.cmd talk.mp3
+.\tachyon.cmd D:\Recordings -Lang en -Formats txt,srt,vtt
+build-cuda\bin\whisper-cli.exe -m models\Whisper-Turbo-W4P.bin -f talk.wav
 build-cuda\bin\whisper-server.exe -m models\Whisper-Turbo-W4P.bin
 ```
 
-Файлы весов, лежащие рядом с моделью, подхватываются сами; пакетный режим включается сам.
+Weight files lying next to the model are picked up automatically, and batched mode turns on by itself.
 
-## Готовые программы
+## Prebuilt programs
 
-На странице Releases лежат архивы с окном и командной строкой (`tachyon.exe` для Windows, `tachyon` для Linux) и контрольными суммами. Rust для запуска не нужен, он нужен только для сборки. Движок (`whisper-cli`) и модели в архив не входят: собираются установщиком из `scripts/install`.
+The Releases page has archives with the window and command line (`tachyon.exe` for Windows, `tachyon` for Linux) and checksums. Rust is only needed to build them. The engine (`whisper-cli`) and the models are not in the archives: the installer in `scripts/install` builds the engine.
 
-## Скорость
+## Speed
 
-Замеры на RTX 2070 Super Mobile. Рекордные «4 секунды на час» получены на ноутбуке владельца в турбо-режиме питания (максимальный TDP), когда модель уже загружена (сервер), и без перекрытия кусков VAD (`-vo 0`). На другом ноутбуке, при другом TDP или охлаждении цифры будут другими.
+Measured on an RTX 2070 Super Mobile. The "4 seconds per hour" record was taken on the author's laptop in turbo power mode (maximum TDP), with the model already loaded (server) and without VAD chunk overlap (`-vo 0`). Another laptop, TDP or cooling will give different numbers.
 
-Обычный запуск целиком (`tachyon run` или `whisper-cli`, с загрузкой модели, режим питания по умолчанию):
+A regular full run (`tachyon run` or `whisper-cli`, including model loading, default power mode):
 
-| Запись | Время | Во сколько раз быстрее реального |
+| Recording | Time | Times faster than real time |
 |---|---|---|
-| 1 час плотной речи (аудиокнига) | 7–8 с | около 450–500× |
-| 3,3 часа записи разговора (много пауз) | 16–17 с | около 700–750× |
+| 1 hour of dense speech (audiobook) | 7–8 s | about 450–500× |
+| 3.3 hours of conversation (many pauses) | 16–17 s | about 700–750× |
 
-Скорость зависит от плотности речи: паузы отсекает детектор речи (VAD) и в расшифровку не попадают, поэтому записи с паузами идут «быстрее», чем сплошная речь. Первый запуск после включения компьютера дольше (загрузка модели в видеопамять).
+Speed depends on speech density: the voice activity detector cuts out pauses, so recordings with pauses go faster than continuous speech. The first run after a reboot takes longer (loading the model into video memory).
 
-### Сравнение с faster-whisper (цифры из ролика)
+### Compared with faster-whisper (numbers from the video)
 
-Та же видеокарта и та же модель, перед каждым прогоном карта остужена до 55 °C или ниже, режим питания ноутбука — тихий, время всего процесса (2026-11-30, faster-whisper 1.2.1, INT8, beam 1, пакет 32):
+Same GPU and same model, the card cooled to 55 °C or lower before every run, quiet laptop power mode, time of the whole process (2026-11-30, faster-whisper 1.2.1, INT8, beam 1, batch 32):
 
-| Запись | TachyonWhisper | faster-whisper | Разница |
+| Recording | TachyonWhisper | faster-whisper | Difference |
 |---|---|---|---|
-| Разговор, 3,3 ч | 14,15 с | около 130 с | около 9× |
-| Аудиокнига «Детство», 3,51 ч | 21,65 с | около 169 с | около 8× |
+| Conversation, 3.3 h | 14.15 s | about 130 s | about 9× |
+| Audiobook "Childhood", 3.51 h | 21.65 s | about 169 s | about 8× |
 
-Без остывания и при режиме питания по умолчанию тот же разговор занимает 16–17 с (таблица выше).
+Without cooling and in the default power mode the same conversation takes 16–17 s (table above).
 
-Закройте другие программы, занимающие видеопамять (Ollama, локальные серверы распознавания): у нас при запущенном Ollama один прогон книги занял 238 с вместо обычных 22–23.
+Close other programs that use video memory (Ollama, local speech recognition servers): with Ollama running, one of our book runs took 238 s instead of the usual 22–23.
 
-### Проверить самим
+### Check it yourself
 
-Книга — общественное достояние: [«Детство», чтение LibriVox](https://archive.org/details/childhood_russian_librivox) (28 файлов mp3, 64 кбит/с, около 3,5 часа). Скачайте, склейте в один файл и расшифруйте:
+The book is in the public domain: ["Childhood" by Tolstoy, a LibriVox reading in Russian](https://archive.org/details/childhood_russian_librivox) (28 mp3 files, 64 kbit/s, about 3.5 hours). Download, join into one file and transcribe:
 
 ```powershell
 Get-ChildItem *_64kb.mp3 | Sort-Object Name | ForEach-Object { "file '$($_.Name)'" } | Set-Content -Encoding ascii list.txt
@@ -131,50 +133,50 @@ ffmpeg -f concat -safe 0 -i list.txt -ac 1 -ar 16000 detstvo.wav
 tachyon run -l ru detstvo.wav
 ```
 
-У нас — около 22 с и WER 23,1% против текста Викитеки (служебные фразы чтецов и французские и немецкие реплики из эталона исключены).
+We get about 22 s and 23.1% WER against the Wikisource text (the readers' announcements and the French and German lines are excluded from the reference).
 
-## Точность — честно
+## Accuracy, honestly
 
-Скорость получена сжатием весов до 4 бит, и это стоит точности. WER (меньше — лучше), эталон — текст, размеченный человеком:
+The speed comes from compressing the weights to 4 bits, and that costs accuracy. All measurements are on Russian speech. WER (lower is better), with human-made reference text:
 
-| Запись | TachyonWhisper | faster-whisper (int8, beam 1) |
+| Recording | TachyonWhisper | faster-whisper (int8, beam 1) |
 |---|---|---|
-| Телефонные разговоры (Open STT `asr_calls_2_val`, 4,6 ч склейки) | 39,0% | 34,4% |
-| Аудиокнига (Толстой «Детство», 3,5 ч) | 23,3% | 20,8% |
+| Phone calls (Open STT `asr_calls_2_val`, 4.6 h joined) | 39.0% | 34.4% |
+| Audiobook (Tolstoy "Childhood", 3.5 h) | 23.3% | 20.8% |
 
-Как это мерили: один прогон на каждую запись (2026-12-03), одинаковая нормализация текста для всех, WER считается по словам. Телефонные разговоры — 4000 случайных фраз набора [Open STT](https://github.com/snakers4/open_stt) `asr_calls_2_val` (ручная разметка, лицензия CC BY-NC 4.0), склеенные с паузой 2 с; эталон записывает числа словами, что слегка завышает ошибку (примерно на 0,8 п. п.) у всех. Аудиокнига — «Детство» Л. Н. Толстого, чтение. Оба набора данных в репозиторий не входят.
+How it was measured: one run per recording (2026-12-03), the same text normalization for everyone, WER counted by words. The phone calls are 4000 random utterances from the [Open STT](https://github.com/snakers4/open_stt) `asr_calls_2_val` set (manual transcription, CC BY-NC 4.0 license), joined with 2 s pauses; the reference spells numbers as words, which slightly inflates everyone's error (by about 0.8 points). Neither dataset is included in the repository.
 
-На длинном живом разговоре (3,3 ч) человеческой разметки нет, поэтому там сравнивается близость к стоковому whisper.cpp (large-v3-turbo, beam 5) — это расхождение с ним, а не ошибка относительно человека:
+There is no human transcription of the long live conversation (3.3 h), so closeness to stock whisper.cpp (large-v3-turbo, beam 5) is compared instead. This is divergence from it, not error against a human:
 
-| Движок | Расхождение со стоком |
+| Engine | Divergence from stock |
 |---|---|
-| TachyonWhisper | около 26% |
-| faster-whisper FP16, beam 5 / INT8, beam 5 | 27,6% / 27,1% |
-| faster-whisper INT8, beam 1 / FP16, beam 1 | 28,9% / 31,0% |
+| TachyonWhisper | about 26% |
+| faster-whisper FP16, beam 5 / INT8, beam 5 | 27.6% / 27.1% |
+| faster-whisper INT8, beam 1 / FP16, beam 1 | 28.9% / 31.0% |
 
-Сам сток при одной попытке декодирования расходится с собой на 20,4%.
+Stock itself, with a single decoding attempt, diverges from itself by 20.4%.
 
-**Важная оговорка: на этой же записи дообучали наш энкодер**, поэтому преимущество здесь завышено и на другие записи переносить его нельзя. На записях, которых модель не видела (телефонные разговоры и книга, таблица выше), faster-whisper точнее.
+**Important caveat: our encoder was fine-tuned on this same recording**, so the advantage here is overstated and does not carry over to other recordings. On recordings the model has not seen (phone calls and the book, table above), faster-whisper is more accurate.
 
-Если нужна максимальная точность, берите обычный Whisper. Если нужно очень быстро получить черновик расшифровки часов записи — это сюда.
+If you need maximum accuracy, use regular Whisper. If you need a draft transcript of hours of audio very fast, this is for you.
 
-## Веса и на чём они обучены
+## Weights and what they were trained on
 
-Веса — сжатый до 4 бит Whisper large-v3-turbo. Энкодер (`Whisper-Turbo-W4A4-QAT.bin`) дообучен с учётом квантования на одной записи разговора автора длиной 3,3 часа: модель в 4 битах училась повторять выходы той же модели в полной точности, тексты для этого не использовались. Сама запись не публикуется.
+The weights are Whisper large-v3-turbo compressed to 4 bits. The encoder (`Whisper-Turbo-W4A4-QAT.bin`) was fine-tuned with quantization-aware training on one 3.3-hour recording of the author's own conversation: the 4-bit model learned to reproduce the outputs of the full-precision model, no transcripts were used. The recording itself is not published.
 
-## Ограничения
+## Limitations
 
-- Только **large-v3-turbo** и только в форматах этого проекта; другая модель на видеокарте получит понятный отказ.
-- Только жадное декодирование: `-bs` и `-bo` на быстром пути не действуют.
-- Модель формата W4P не работает на процессоре (`-ng`) — для этого берите обычную `ggml-large-v3-turbo`.
-- Пословные таймкоды и разделение по говорящим не поддерживаются.
+- **large-v3-turbo** only, and only in this project's formats; another model on the GPU gets a clear refusal.
+- Greedy decoding only: `-bs` and `-bo` have no effect on the fast path.
+- The W4P model does not run on the CPU (`-ng`); use the regular `ggml-large-v3-turbo` for that.
+- No word-level timestamps and no speaker diarization.
 
 ## AMD Vega 8 (Linux, ROCm)
 
-Порт на встроенную графику Ryzen 7 5700U (ROCm/HIP), проверен только на этом чипе и только на Linux. Около 27× реального времени, работает на видеокарте, не на процессоре. Код — в `architectures/vega/`.
+A port to the integrated GPU of the Ryzen 7 5700U (ROCm/HIP), tested only on this chip and only on Linux. About 27× real time, running on the GPU, not the CPU. The code is in `architectures/vega/`.
 
-Сервер `whisper-server-vega` собирается `architectures/vega/build_server_rocm.sh` (docker, образ `rocm/dev-ubuntu-24.04:6.3.4`). Рядом с моделью `ggml-large-v3-turbo.bin` нужны файлы `vega_enc_v2.bin` и `vega_dec.bin` (в `models/` или `~/vega-lab`). Окно и `tachyon run` на AMD сами запускают этот сервер на свободном порту на время одного файла, с теми же параметрами, что и боевой запуск (`-p 64`, VAD). Проверено на Vega 8 (Linux, ROCm): окно (кадры в xvfb), `tachyon info`, `tachyon run`, `tachyon serve`. Запись 3,3 часа расшифрована за 356 с целиком вместе с запуском сервера (около 33× реального времени; запись с паузами), 1 час сплошной речи — около 250 с через сервер. Записи длиннее 50 минут окно режет на куски по тихим местам (иначе сервер Vega упирается в видеопамять) и показывает прогресс по готовым кускам; у коротких записей процентов нет, этапы идут без шкалы.
+The `whisper-server-vega` server is built by `architectures/vega/build_server_rocm.sh` (docker, image `rocm/dev-ubuntu-24.04:6.3.4`). Next to the `ggml-large-v3-turbo.bin` model you need `vega_enc_v2.bin` and `vega_dec.bin` (in `models/` or `~/vega-lab`). On AMD the window and `tachyon run` start this server themselves on a free port for the duration of one file, with the same settings as production (`-p 64`, VAD). Verified on Vega 8 (Linux, ROCm): the window (frames in xvfb), `tachyon info`, `tachyon run`, `tachyon serve`. A 3.3-hour recording took 356 s including server start (about 33× real time; a recording with pauses), 1 hour of continuous speech about 250 s through the server. The window splits recordings longer than 50 minutes at quiet spots (otherwise the Vega server runs out of video memory) and shows progress by finished pieces; short files have no percentage.
 
-## Лицензия
+## License
 
-MIT. Основано на [whisper.cpp / ggml](https://github.com/ggml-org/whisper.cpp) (MIT, The ggml authors). Веса — производные от Whisper (MIT, OpenAI).
+MIT. Based on [whisper.cpp / ggml](https://github.com/ggml-org/whisper.cpp) (MIT, The ggml authors). The weights are derived from Whisper (MIT, OpenAI).
