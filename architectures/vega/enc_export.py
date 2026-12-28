@@ -6,9 +6,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'scripts', 'ops'))
-from blob_to_vega import parse, dequant_node, effective_matrix, vega_columns, pack_tiles_real
-from convert_w4p import scan
-from make_w4g import hadamard
+from blob_to_vega import parse, dequant_node, effective_matrix, vega_columns, pack_tiles_real, hadamard
 
 
 def read_tail_w4c1(f):
@@ -34,6 +32,28 @@ def write_arr(fo, arr):
     b = np.ascontiguousarray(arr).tobytes()
     fo.write(struct.pack('<Q', len(b)))
     fo.write(b)
+
+
+def scan(path):
+    """Тензоры fp16 ggml: (имя, ne, тип, смещение данных, размер данных). Только типы fp32 (0) и fp16 (1)."""
+    res = []
+    with open(path, 'rb') as f:
+        f.read(48)  # магия и гиперпараметры
+        n_mel, n_fft = struct.unpack('<2i', f.read(8)); f.seek(n_mel * n_fft * 4, 1)
+        for _ in range(struct.unpack('<i', f.read(4))[0]):
+            f.seek(struct.unpack('<I', f.read(4))[0], 1)
+        while True:
+            hdr = f.read(12)
+            if len(hdr) < 12:
+                return res
+            n_dims, length, ttype = struct.unpack('<3i', hdr)
+            ne = list(struct.unpack('<%di' % n_dims, f.read(4 * n_dims)))
+            name = f.read(length).decode()
+            if ttype not in (0, 1):
+                raise SystemExit("[Wispher-Custom] нужна модель fp16 (ggml-large-v3-turbo.bin), а не квантованная")
+            nbytes = int(np.prod(ne)) * (4 if ttype == 0 else 2)
+            res.append((name, ne, ttype, f.tell(), nbytes))
+            f.seek(nbytes, 1)
 
 
 def load_ggml_tensors(ggml_path):

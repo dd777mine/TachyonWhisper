@@ -13,6 +13,14 @@ import numpy as np
 HB_ROWS = 64
 
 
+def hadamard(n):
+    """Ортонормированная матрица Адамара размера n (степень двойки)."""
+    H = np.ones((1, 1), dtype=np.float32)
+    while H.shape[0] < n:
+        H = np.block([[H, H], [H, -H]])
+    return H / np.sqrt(n)
+
+
 def read_node(f):
     N, keff = struct.unpack('<II', f.read(8))
     arrs = []
