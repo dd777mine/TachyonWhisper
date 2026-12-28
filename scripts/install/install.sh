@@ -78,7 +78,7 @@ if [ "$TURING" = 1 ]; then
 else
   [ "$HAVE_STOCK" = 1 ] && ok "обычная модель Whisper" || miss "обычная модель ggml-large-v3-turbo-q5_0.bin (574 МБ), предложу скачать"
 fi
-[ "$HAVE_VAD" = 1 ] || miss "ggml-silero-v5.1.2.bin (детектор речи, 2 МБ)"
+[ "$HAVE_VAD" = 1 ] || miss "ggml-silero-v5.1.2.bin (детектор речи, 0,9 МБ)"
 
 if [ "$CHECK" = 1 ]; then echo; echo "${C}Проверка закончена, ничего не изменено.${N}"; exit 0; fi
 
@@ -115,7 +115,7 @@ mkdir -p "$MODELS"
 download() { # имя url размер
   if ask "Скачать $1 ($3) с $(echo "$2" | awk -F/ '{print $3}')?"; then curl -L --fail -o "$MODELS/$1" "$2"; fi
 }
-[ "$HAVE_VAD" = 1 ] || download ggml-silero-v5.1.2.bin https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin "2 МБ"
+[ "$HAVE_VAD" = 1 ] || download ggml-silero-v5.1.2.bin https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin "0,9 МБ"
 if [ "$TURING" = 0 ] && [ "$HAVE_STOCK" = 0 ]; then
   download ggml-large-v3-turbo-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin "574 МБ"
 fi

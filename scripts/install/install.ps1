@@ -82,7 +82,7 @@ if ($turing) {
 } else {
     if ($haveStock) { Say "  [ок]  обычная модель Whisper" 'Green' } else { Say "  [нет] обычная модель ggml-large-v3-turbo-q5_0.bin (574 МБ), предложу скачать" 'Yellow' }
 }
-if (-not $haveVad) { Say "  [нет] ggml-silero-v5.1.2.bin (детектор речи, 2 МБ)" 'Yellow' }
+if (-not $haveVad) { Say "  [нет] ggml-silero-v5.1.2.bin (детектор речи, 0,9 МБ)" 'Yellow' }
 
 if ($Check) { Say "`nПроверка закончена, ничего не изменено." 'Cyan'; exit 0 }
 
@@ -132,7 +132,7 @@ function Download($name, $url, $size) {
         Invoke-WebRequest -Uri $url -OutFile (Join-Path $models $name) -UseBasicParsing
     }
 }
-if (-not $haveVad) { Download 'ggml-silero-v5.1.2.bin' 'https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin' '2 МБ' }
+if (-not $haveVad) { Download 'ggml-silero-v5.1.2.bin' 'https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v5.1.2.bin' '0,9 МБ' }
 if (-not $turing -and -not $haveStock) {
     Download 'ggml-large-v3-turbo-q5_0.bin' 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin' '574 МБ'
 }

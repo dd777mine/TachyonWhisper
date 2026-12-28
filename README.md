@@ -4,7 +4,7 @@
 
 **An hour of speech in 4 seconds** on a laptop GPU, the RTX 2070 Super Mobile.
 
-That is the recognition time for one hour of live conversation: 4.15 s, with the model already in memory, turbo power mode and no chunk overlap (`-vo 0`). A regular run with default settings takes longer: 7–8 s per hour of dense speech. See [Speed](#speed).
+That is the recognition time for one hour of live conversation: 4.15 s, with the model already in memory, turbo power mode and no chunk overlap (`-vo 0`). A regular full run without turbo takes longer: 6.6 to 8 s per hour of dense speech. See [Speed](#speed).
 
 TachyonWhisper is speech recognition with the Whisper large-v3-turbo model on custom CUDA kernels: a fork of [whisper.cpp](https://github.com/ggml-org/whisper.cpp) with 4-bit weights and batched decoding.
 
@@ -17,17 +17,23 @@ TachyonWhisper is speech recognition with the Whisper large-v3-turbo model on cu
 | Other NVIDIA (GTX 10xx and older, RTX 50xx), or no GPU | CPU and the regular model, much slower | CPU mode on an i7-10750H |
 | AMD Vega 8 (gfx90c) | a separate engine on the GPU, Linux only | Ryzen 7 5700U |
 
-- Other Turing cards should work but have not been tried. Cards with 6 GB and the GTX 16xx series (no tensor cores) are untested too.
+- Other Turing cards, including 6 GB ones, should work but have not been tried.
+- GTX 16xx cards also report 7.5, so the program will turn fast mode on, but they have no tensor cores and nothing has been tested there. If it fails, set `TACHYON_NO_GPU=1`.
 - RTX 30xx and 40xx run the same fast kernels and weight files as Turing. I have no such card, so I have only checked that the kernels compile. If you get garbage instead of text, set `TACHYON_NO_GPU=1` and please open an issue. RTX 40xx needs CUDA Toolkit 11.8 or newer.
 - On Linux with an NVIDIA card the engine builds, but recognition in fast mode has not been tested.
 
 ## Install
 
+```bash
+git clone https://github.com/dd777mine/TachyonWhisper.git
+cd TachyonWhisper
+```
+
 There is no prebuilt engine to download: it is built on your machine.
 
 You need a C++ compiler (Visual Studio Build Tools or GCC), CMake, Ninja, [Rust](https://rustup.rs) and, for an RTX card, the CUDA Toolkit. `ffmpeg` in `PATH` is needed for anything other than 16 kHz mono WAV.
 
-The installer checks the hardware and tools, offers to install what is missing, builds the engine and the window, and offers to download the small files. Its messages are in Russian.
+The installer checks the hardware and tools, offers to install what is missing, builds the engine and the window, and offers to download the voice activity detector (and, without an RTX card, the CPU model). Its messages are in Russian.
 
 ```powershell
 # Windows
@@ -39,7 +45,7 @@ The installer checks the hardware and tools, offers to install what is missing, 
 ./scripts/install/install.sh            # --check: check only, --yes: answer yes
 ```
 
-Only the check mode of the installer has been tested so far; nobody has run a full install on a clean machine. If something goes wrong, build by hand (below) and open an issue.
+On Windows a full install from a fresh clone worked on my laptop (the compiler and CUDA were already there). On Linux with an NVIDIA card the engine build and `--check` have been tested, not the whole installer. If something goes wrong, build by hand (below) and open an issue.
 
 ### Files for the fast mode
 
@@ -123,12 +129,14 @@ Releases contain the built window and command line (`tachyon` for Windows and Li
 
 All measurements were made on my laptop with an RTX 2070 Super Mobile. Another laptop, power mode or cooling will give different numbers.
 
-A regular full run, including model loading, default power mode:
+A regular full run, including model loading, without turbo power mode:
 
-| Recording | Time | Times faster than real time |
-|---|---|---|
-| 1 hour of dense speech (audiobook) | 7–8 s | 450–500 |
-| 3.3 hours of conversation (many pauses) | 16–17 s | 700–750 |
+| Recording | Cooled card | Without cooling pauses | Times faster than real time |
+|---|---|---|---|
+| 1 hour of dense speech (audiobook) | 6.6 s | 7–8 s | 450–550 |
+| 3.3 hours of conversation (many pauses) | 14 s | 16–17 s | 700–840 |
+
+A hot laptop is slower; a cooled card means 55 °C or lower before the run.
 
 The voice activity detector cuts out pauses, so recordings with pauses go faster than continuous speech.
 
@@ -136,14 +144,14 @@ The "4 seconds per hour" in the headline is 4.15 s of pure recognition of an hou
 
 ### Compared with faster-whisper
 
-Same GPU and same model, the card cooled to 55 °C or lower before every run, quiet power mode, time of the whole process (faster-whisper 1.2.1, INT8, beam 1, batch 32):
+Same GPU and same model, the card cooled to 55 °C or lower before every run, no turbo mode, time of the whole process (faster-whisper 1.2.1, INT8, beam 1, batch 32):
 
 | Recording | TachyonWhisper | faster-whisper | Difference |
 |---|---|---|---|
 | Conversation, 3.3 h | 14.15 s | about 130 s | about 9× |
 | Audiobook "Childhood", 3.51 h | 21.65 s | about 169 s | about 8× |
 
-These times are lower than in the first table because the card was cooled before each run. Close programs that use video memory (Ollama, speech recognition servers): with Ollama running, one book run took 238 s instead of 22.
+Close programs that use video memory (Ollama, speech recognition servers): with Ollama running, one book run took 238 s instead of 22.
 
 ## Accuracy
 
